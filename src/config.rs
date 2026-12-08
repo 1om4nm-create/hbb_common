@@ -465,6 +465,31 @@ pub fn get_online_state() -> i64 {
     *ONLINE.lock().unwrap().values().max().unwrap_or(&0)
 }
 
+/// Xiaoman Bento build: all config / logs live in `XM_RD_DIR` if set,
+/// otherwise in `xmdata` next to the executable. Never in %APPDATA%.
+#[cfg(windows)]
+pub fn xm_data_dir() -> Option<PathBuf> {
+    lazy_static::lazy_static! {
+        static ref XM_DIR: Option<PathBuf> = {
+            let from_env = std::env::var("XM_RD_DIR")
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from);
+            let dir = from_env.or_else(|| {
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|d| d.join("xmdata")))
+            });
+            if let Some(d) = dir.as_ref() {
+                std::fs::create_dir_all(d).ok();
+            }
+            dir
+        };
+    }
+    XM_DIR.clone()
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn patch(path: PathBuf) -> PathBuf {
     if let Some(_tmp) = path.to_str() {
@@ -947,6 +972,13 @@ impl Config {
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
+            // Xiaoman Bento: never write to %APPDATA%, see `xm_data_dir`.
+            #[cfg(windows)]
+            if let Some(mut dir) = xm_data_dir() {
+                dir.push("config");
+                dir.push(p);
+                return dir;
+            }
             #[cfg(not(target_os = "macos"))]
             let org = "".to_owned();
             #[cfg(target_os = "macos")]

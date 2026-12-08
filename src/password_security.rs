@@ -20,7 +20,15 @@ pub enum ApproveMode {
     Click,
 }
 
+/// Xiaoman Bento build: when set, every rotated one-time password is a long
+/// random string nobody knows (Bento hands out the real one itself).
+pub static XM_LONG_PASSWORD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn get_auto_password() -> String {
+    if XM_LONG_PASSWORD.load(std::sync::atomic::Ordering::SeqCst) {
+        return Config::get_auto_password(32);
+    }
     let len = temporary_password_length();
     if Config::get_bool_option(crate::config::keys::OPTION_ALLOW_NUMERNIC_ONE_TIME_PASSWORD) {
         Config::get_auto_numeric_password(len)
